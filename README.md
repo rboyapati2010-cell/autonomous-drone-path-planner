@@ -9,6 +9,8 @@ required.
 
 `Python 3.10+` · `Pygame 2.6` · `pytest`
 
+**[View the repository on GitHub](https://github.com/rboyapati2010-cell/autonomous-drone-path-planner)**
+
 ## Overview
 
 AEGIS simulates a drone flying across a 40 × 30 airspace sector filled with
@@ -111,7 +113,11 @@ route; motion stays frozen until Space is pressed again.
 ## How to Run
 
 ```bash
-# From the project directory
+# Clone the published repository
+git clone https://github.com/rboyapati2010-cell/autonomous-drone-path-planner.git
+cd autonomous-drone-path-planner
+
+# Set up the virtual environment
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
