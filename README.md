@@ -1,10 +1,10 @@
 # AEGIS — Autonomous Drone Path Planner
 
-![AEGIS tactical radar UI](screenshot.png)
+![AEGIS airspace operations console](screenshot.png)
 
 A complete, runnable autonomous-airspace simulation: a from-scratch A* and
-Dijkstra planner, moving radar/SAM threats, live route revision, and a
-high-contrast tactical Pygame console. No external art or font assets are
+Dijkstra planner, moving radar/SAM threats, live route revision, and a formal,
+high-contrast mission operations console. No external art or font assets are
 required.
 
 `Python 3.10+` · `Pygame 2.6` · `pytest`
@@ -18,11 +18,12 @@ restricted corridors, high-cost weather, and three patrolling threat tracks.
 The drone plans its own route, follows it in real time, and re-solves whenever
 a moving threat intersects the remaining path.
 
-The interface is a **Lockheed / modern aerospace tactical dark theme**: deep
-obsidian surfaces, slate-blue grids, electric-cyan drone telemetry, emerald
-planned routes, coral threat rings, and cobalt weather cells. A live search
-benchmark lets you switch between A* and Dijkstra while the mission is running
-and compare nodes explored and solve time directly.
+The interface uses a **restrained aerospace mission-control theme**: deep
+obsidian surfaces, slate-blue grids, electric-cyan telemetry, emerald planned
+routes, coral threat footprints, and cobalt weather cells. Static range rings,
+precise map symbology, and data-dense panels prioritize operational readability
+over animation. A live search benchmark lets you switch between A* and Dijkstra
+while the mission is running and compare nodes explored and solve time directly.
 
 ## Key Features
 
@@ -42,11 +43,12 @@ and compare nodes explored and solve time directly.
 - **Live telemetry** — position, heading, speed, battery, replans, route
   waypoints, mission clock, and status.
 - **Flight logging** — export the full telemetry history to `flight_log.csv`.
-- **Tactical UI** — radar sweep, route glow, traveled trail, threat pulses,
-  NFZ/weather hatching, event stream, mission banners, and transient alerts.
+- **Mission operations UI** — static range rings, precise route and track lines,
+  threat footprints and safety buffers, NFZ/weather hatching, event log,
+  mission status notices, and operator feedback.
 - **Automated tests** — 16 pytest tests plus a headless render smoke mode.
 
-### Tactical palette
+### Interface palette
 
 | Role | Color |
 | --- | --- |
@@ -125,7 +127,7 @@ python -m pip install -r requirements.txt
 # Verify the planner and simulation
 pytest -q
 
-# Launch the tactical console
+# Launch the mission operations console
 python main.py
 ```
 
@@ -144,7 +146,7 @@ SDL_VIDEODRIVER=dummy AEGIS_SMOKE_FRAMES=30 .venv/bin/python main.py
 ```text
 .
 ├── sim_engine.py      UI-independent model, A*/Dijkstra, threats, telemetry, CSV
-├── main.py            Pygame app, tactical renderer, input, benchmark HUD
+├── main.py            Pygame app, operations renderer, input, benchmark HUD
 ├── test_sim.py        pytest unit + integration tests
 ├── requirements.txt   pygame + pytest
 ├── screenshot.png     Live UI capture from the default mission
@@ -273,12 +275,13 @@ and cruise speed are also config fields.
 
 ## Notes and Limitations
 
-- The Pygame UI is a single-window fixed layout for consistent tactical
-  composition; the engine itself is display-independent.
+- The Pygame UI is a single-window fixed layout for consistent operations
+  review; the engine itself is display-independent.
 - Threat footprints are conservatively rasterised to cells for planning, while
   collision checks use continuous circle/segment geometry.
 - Weather changes route economics but not aircraft speed or battery drain.
-- Benchmark times are single-run wall-clock measurements from the live search;
-  they demonstrate relative frontier size but are not a statistical benchmark.
+- Benchmark comparisons use median-of-three wall-clock timings on one airspace
+  snapshot; ordinary replans report single-run timing. These illustrate search
+  behavior and are not a statistical performance study.
 - No external art or font assets are required; the interface is drawn entirely
   with Pygame primitives and system fonts.

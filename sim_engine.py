@@ -496,7 +496,7 @@ class DroneSimulation:
         self.last_replan_reason = "INITIAL PLAN"
 
         self._add_event(
-            f"MISSION START // {self.algorithm.value.upper()} AUTONOMY ONLINE",
+            f"MISSION START // PLANNER: {self.algorithm.value.upper()}",
             "success",
         )
         self._initial_plan()
@@ -514,7 +514,7 @@ class DroneSimulation:
                 self.drone.status = MissionStatus.EN_ROUTE
                 self._face_next_waypoint()
                 self._add_event(
-                    f"ROUTE LOCKED // {len(self.path)} WAYPOINTS // "
+                    f"ROUTE ESTABLISHED // {len(self.path)} WAYPOINTS // "
                     f"COST {result.cost:.1f}",
                     "success",
                 )
@@ -526,11 +526,11 @@ class DroneSimulation:
             self.drone.status = MissionStatus.HOLDING
             self.drone.speed = 0.0
             self._next_hold_retry = self.elapsed + self.config.hold_retry_seconds
-            self._add_event("ACTIVE THREAT MASKS TARGET // HOLDING", "warning")
+            self._add_event("OBJECTIVE MASKED BY THREAT // HOLDING", "warning")
         else:
             self.drone.status = MissionStatus.UNREACHABLE
             self.drone.speed = 0.0
-            self._add_event(f"NO SAFE ROUTE // {result.reason.upper()}", "danger")
+            self._add_event(f"NO ROUTE AVAILABLE // {result.reason.upper()}", "danger")
 
     def toggle_pause(self) -> bool:
         """Pause/resume; returns True when the simulation is now paused."""
@@ -578,7 +578,7 @@ class DroneSimulation:
         }
         self.benchmark_by_algorithm.update(benchmarks)
         self.last_search = benchmarks[self.algorithm]
-        self._add_event(f"SEARCH CORE // {label} ONLINE", "info")
+        self._add_event(f"PLANNER ACTIVE // {label}", "info")
         return self.algorithm
 
     # ------------------------------------------------------------------
@@ -589,17 +589,17 @@ class DroneSimulation:
             return False, "OUTSIDE AIRSPACE"
         if cell in self.static_no_fly:
             self.static_no_fly.remove(cell)
-            self._add_event(f"NO-FLY CELL CLEARED // {cell[0]:02d}/{cell[1]:02d}", "info")
+            self._add_event(f"NO-FLY ZONE REMOVED // {cell[0]:02d}/{cell[1]:02d}", "info")
             self._replan_after_map_change("AIRSPACE CLEARED")
             return True, "NO-FLY ZONE CLEARED"
 
         if cell in (self.start, self.target):
-            return False, "START / TARGET CELL IS PROTECTED"
+            return False, "HOME / OBJECTIVE CELL IS PROTECTED"
         if cell == self.cell_at_drone():
             return False, "DRONE OCCUPIES THAT CELL"
 
         self.static_no_fly.add(cell)
-        self._add_event(f"NO-FLY ZONE ONLINE // {cell[0]:02d}/{cell[1]:02d}", "warning")
+        self._add_event(f"NO-FLY ZONE ADDED // {cell[0]:02d}/{cell[1]:02d}", "warning")
         self._replan_after_map_change("NO-FLY ZONE ADDED")
         return True, "NO-FLY ZONE PLACED"
 
@@ -607,18 +607,18 @@ class DroneSimulation:
         if not self.planner.in_bounds(cell):
             return False, "OUTSIDE AIRSPACE"
         if cell == self.start:
-            return False, "TARGET CANNOT BE THE HOME CELL"
+            return False, "OBJECTIVE CANNOT BE THE HOME CELL"
         if cell in self.static_no_fly:
-            return False, "TARGET IS INSIDE A NO-FLY ZONE"
+            return False, "OBJECTIVE IS INSIDE A NO-FLY ZONE"
         if cell == self.target:
-            return False, "TARGET UNCHANGED"
+            return False, "OBJECTIVE UNCHANGED"
 
         self.target = cell
-        self._add_event(f"TARGET RELOCATED // {cell[0]:02d}/{cell[1]:02d}", "info")
-        self._replan_after_map_change("TARGET RELOCATED", relaunch=True)
+        self._add_event(f"OBJECTIVE UPDATED // {cell[0]:02d}/{cell[1]:02d}", "info")
+        self._replan_after_map_change("OBJECTIVE UPDATED", relaunch=True)
         if self.drone.status == MissionStatus.UNREACHABLE:
-            return False, "NO SAFE ROUTE TO NEW TARGET"
-        return True, "TARGET RELOCATED"
+            return False, "NO ROUTE TO NEW OBJECTIVE"
+        return True, "OBJECTIVE UPDATED"
 
     def _replan_after_map_change(self, reason: str, relaunch: bool = False) -> None:
         if self.drone.status == MissionStatus.COMPLETE and not relaunch:
@@ -706,13 +706,13 @@ class DroneSimulation:
         if self.drone.status == MissionStatus.EN_ROUTE and not self._low_battery_warned:
             if self.drone.battery <= 20.0:
                 self._low_battery_warned = True
-                self._add_event("BATTERY BELOW 20% // CONTINGENCY ADVISED", "danger")
+                self._add_event("BATTERY BELOW 20% // RETURN CONTINGENCY ADVISED", "danger")
 
     def _deplete_battery(self) -> None:
         self.drone.battery = 0.0
         self.drone.speed = 0.0
         self.drone.status = MissionStatus.DEPLETED
-        self._add_event("MISSION FAILED // BATTERY DEPLETED", "danger")
+        self._add_event("MISSION UNAVAILABLE // BATTERY DEPLETED", "danger")
         self._record_telemetry(force=True)
 
     def _mark_complete(self) -> None:
@@ -723,7 +723,7 @@ class DroneSimulation:
         self.drone.speed = 0.0
         self.drone.status = MissionStatus.COMPLETE
         self._append_trail()
-        self._add_event("TARGET ACQUIRED // MISSION COMPLETE", "success")
+        self._add_event("OBJECTIVE REACHED // MISSION COMPLETE", "success")
         self._record_telemetry(force=True)
 
     def _append_trail(self) -> None:
@@ -843,7 +843,7 @@ class DroneSimulation:
         self.drone.speed = 0.0
 
         if not silent_failure and self.drone.status != previous_status:
-            detail = "TARGET MASKED" if static_route else result.reason.upper()
+            detail = "OBJECTIVE MASKED" if static_route else result.reason.upper()
             kind = "warning" if static_route else "danger"
             self._add_event(f"ROUTE BLOCKED // {detail}", kind)
         self._record_telemetry(force=True)

@@ -1,4 +1,4 @@
-"""AEGIS — dark-mode tactical radar UI for the autonomous drone simulation.
+"""AEGIS — airspace operations console for autonomous drone simulation.
 
 Run with:  python main.py
 Controls:  LMB no-fly toggle · RMB move target · Space pause · R reset · L log · M algorithm
@@ -18,11 +18,10 @@ from sim_engine import (
     MissionStatus,
     MovingThreat,
     SearchAlgorithm,
-    SearchBenchmark,
 )
 
 # ---------------------------------------------------------------------------
-# Layout and palette — Lockheed / modern aerospace tactical dark
+# Layout and palette — restrained aerospace mission-control theme
 # ---------------------------------------------------------------------------
 WIN_W, WIN_H = 1240, 820
 MAP_X, MAP_Y = 28, 92
@@ -51,7 +50,6 @@ GREEN_DIM = (0, 88, 52)
 RED = (255, 59, 92)               # #FF3B5C crimson coral
 RED_DIM = (116, 27, 46)
 COBALT = (59, 130, 246)           # #3B82F6 cobalt
-COBALT_DIM = (28, 62, 120)
 WHITE = TEXT
 
 STATUS_COLORS = {
@@ -150,7 +148,7 @@ def draw_panel(
     rect: pygame.Rect,
     fill: tuple[int, ...] = PANEL,
     border: tuple[int, ...] = BORDER,
-    radius: int = 10,
+    radius: int = 4,
 ) -> None:
     pygame.draw.rect(surface, fill, rect, border_radius=radius)
     pygame.draw.rect(surface, border, rect, width=1, border_radius=radius)
@@ -163,10 +161,10 @@ def draw_bar(
     color: tuple[int, ...],
     track: tuple[int, ...] = PANEL_HI,
 ) -> None:
-    pygame.draw.rect(surface, track, rect, border_radius=3)
+    pygame.draw.rect(surface, track, rect, border_radius=2)
     fill_width = max(0, min(rect.width, int(rect.width * fraction)))
     if fill_width:
-        pygame.draw.rect(surface, color, (rect.x, rect.y, fill_width, rect.height), border_radius=3)
+        pygame.draw.rect(surface, color, (rect.x, rect.y, fill_width, rect.height), border_radius=2)
 
 
 def compass_label(heading: float) -> str:
@@ -180,7 +178,7 @@ def compass_label(heading: float) -> str:
 class AegisApp:
     def __init__(self) -> None:
         pygame.init()
-        pygame.display.set_caption("AEGIS // Autonomous Airspace Command")
+        pygame.display.set_caption("AEGIS // Airspace Operations Console")
         self.screen = pygame.display.set_mode((WIN_W, WIN_H))
         self.clock = pygame.time.Clock()
         self._set_window_icon()
@@ -210,17 +208,17 @@ class AegisApp:
         self._smoke_frames = int(os.environ.get("AEGIS_SMOKE_FRAMES", "0"))
         self._capture_path = os.environ.get("AEGIS_CAPTURE", "")
         self.map_mask = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
-        pygame.draw.rect(self.map_mask, (255, 255, 255, 255), (0, 0, MAP_W, MAP_H), border_radius=12)
+        pygame.draw.rect(self.map_mask, (255, 255, 255, 255), (0, 0, MAP_W, MAP_H), border_radius=4)
 
-        self.toast("AUTONOMY ONLINE // LMB: NO-FLY   RMB: TARGET", "info", 4.5)
+        self.toast("SYSTEM READY // LMB: NO-FLY ZONE  ·  RMB: OBJECTIVE", "info", 4.5)
 
     def _set_window_icon(self) -> None:
         icon = pygame.Surface((32, 32), pygame.SRCALPHA)
-        pygame.draw.circle(icon, PANEL_HI, (16, 16), 15)
-        pygame.draw.circle(icon, CYAN, (16, 16), 11, 1)
-        pygame.draw.circle(icon, CYAN, (16, 16), 5, 1)
-        pygame.draw.line(icon, CYAN, (16, 3), (16, 29), 1)
-        pygame.draw.line(icon, CYAN, (3, 16), (29, 16), 1)
+        pygame.draw.rect(icon, PANEL_HI, (1, 1, 30, 30), border_radius=3)
+        pygame.draw.rect(icon, BORDER_HI, (1, 1, 30, 30), 1, border_radius=3)
+        pygame.draw.line(icon, CYAN, (16, 6), (16, 26), 1)
+        pygame.draw.line(icon, CYAN, (6, 16), (26, 16), 1)
+        pygame.draw.rect(icon, CYAN, (14, 14, 5, 5))
         pygame.display.set_icon(icon)
 
     # ------------------------------------------------------------------
@@ -278,7 +276,7 @@ class AegisApp:
                     4.0,
                 )
             else:
-                self.toast(f"SEARCH CORE // {algorithm.value.upper()}", "success")
+                self.toast(f"PLANNER ACTIVE // {algorithm.value.upper()}", "success")
 
     def _handle_click(self, position: tuple[int, int], button: int) -> None:
         cell = self._cell_from_screen(position)
@@ -329,19 +327,11 @@ class AegisApp:
     # ------------------------------------------------------------------
     def _build_ambient(self) -> pygame.Surface:
         ambient = pygame.Surface((WIN_W, WIN_H))
-        top = (10, 16, 26)
-        bottom = (5, 8, 13)
+        top = (9, 13, 20)
+        bottom = (7, 10, 15)
         for y in range(WIN_H):
             amount = y / max(1, WIN_H - 1)
             pygame.draw.line(ambient, lerp_color(top, bottom, amount), (0, y), (WIN_W, y))
-        glow = pygame.Surface((WIN_W, WIN_H), pygame.SRCALPHA)
-        pygame.draw.ellipse(glow, (*CYAN, 12), (-280, -320, 1100, 700))
-        pygame.draw.ellipse(glow, (*COBALT, 16), (760, -400, 820, 720))
-        ambient.blit(glow, (0, 0))
-        scan = pygame.Surface((WIN_W, WIN_H), pygame.SRCALPHA)
-        for y in range(0, WIN_H, 4):
-            pygame.draw.line(scan, (0, 0, 0, 22), (0, y), (WIN_W, y))
-        ambient.blit(scan, (0, 0))
         return ambient
 
     def _draw_ambient(self) -> None:
@@ -350,56 +340,47 @@ class AegisApp:
         self.screen.blit(self._ambient, (0, 0))
 
     def _draw_header(self) -> None:
-        # Brand mark
-        cx, cy = 48, 40
-        pygame.draw.circle(self.screen, PANEL_HI, (cx, cy), 17)
-        pygame.draw.circle(self.screen, CYAN_DIM, (cx, cy), 17, 1)
-        pygame.draw.circle(self.screen, CYAN, (cx, cy), 9, 1)
-        pygame.draw.circle(self.screen, CYAN, (cx, cy), 2)
-        pygame.draw.line(self.screen, CYAN_DIM, (cx - 22, cy), (cx - 12, cy), 1)
-        pygame.draw.line(self.screen, CYAN_DIM, (cx + 12, cy), (cx + 22, cy), 1)
-        pygame.draw.line(self.screen, CYAN_DIM, (cx, cy - 22), (cx, cy - 12), 1)
-        pygame.draw.line(self.screen, CYAN_DIM, (cx, cy + 12), (cx, cy + 22), 1)
+        # Brand mark — restrained crosshair, no decorative orbit rings.
+        cx, cy = 44, 36
+        pygame.draw.rect(self.screen, PANEL, (cx - 14, cy - 14, 28, 28), border_radius=2)
+        pygame.draw.rect(self.screen, BORDER_HI, (cx - 14, cy - 14, 28, 28), 1, border_radius=2)
+        pygame.draw.line(self.screen, CYAN, (cx - 8, cy), (cx + 8, cy), 1)
+        pygame.draw.line(self.screen, CYAN, (cx, cy - 8), (cx, cy + 8), 1)
+        pygame.draw.rect(self.screen, CYAN, (cx - 1, cy - 1, 3, 3))
 
-        draw_text(self.screen, self.f_display, "AEGIS", WHITE, (78, 20))
-        draw_text(self.screen, self.f_section, "// TACTICAL OS", CYAN, (162, 29))
+        draw_text(self.screen, self.f_display, "AEGIS", WHITE, (68, 16))
         draw_text(
             self.screen,
             self.f_tiny,
-            "AUTONOMOUS AIRSPACE COMMAND  ·  SECTOR 07",
+            "UNMANNED AIRCRAFT MISSION CONTROL",
             TEXT_MUTED,
-            (79, 49),
+            (69, 49),
         )
 
         status = self.sim.drone.status
         status_color = STATUS_COLORS.get(status, TEXT_MUTED)
-        now = time.monotonic() - self.started_at
-        pulse = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(now * 3.4))
 
-        # Link state
+        # Guidance mode
         pygame.draw.line(self.screen, BORDER, (944, 19), (944, 63), 1)
-        dot_color = (*CYAN,)
-        pygame.draw.circle(self.screen, CYAN_DIM, (966, 30), 6)
-        pygame.draw.circle(
-            self.screen,
-            lerp_color(CYAN_DIM, dot_color, pulse),
-            (966, 30),
-            3,
+        active_color = CYAN if self.sim.is_active else TEXT_DIM
+        pygame.draw.rect(self.screen, active_color, (956, 38, 6, 6))
+        draw_text(self.screen, self.f_tiny, "GUIDANCE MODE", TEXT_MUTED, (970, 20))
+        guidance = (
+            "A* / EUCLIDEAN H"
+            if self.sim.algorithm is SearchAlgorithm.ASTAR
+            else "DIJKSTRA / ZERO H"
         )
-        draw_text(self.screen, self.f_tiny, "AUTONOMY LINK", TEXT_MUTED, (982, 20))
         draw_text(
             self.screen,
             self.f_body_bold,
-            f"{self.sim.algorithm.value.upper()} ONLINE"
-            if self.sim.is_active
-            else "STANDBY",
-            status_color,
-            (982, 36),
+            guidance if self.sim.is_active else "STANDBY",
+            TEXT,
+            (970, 34),
         )
 
-        # Mission clock
+        # Mission elapsed time
         pygame.draw.line(self.screen, BORDER, (1102, 19), (1102, 63), 1)
-        draw_text(self.screen, self.f_tiny, "MISSION CLOCK", TEXT_MUTED, (1212, 19), "topright")
+        draw_text(self.screen, self.f_tiny, "MISSION ELAPSED", TEXT_MUTED, (1212, 19), "topright")
         minutes = int(self.sim.elapsed) // 60
         seconds = int(self.sim.elapsed) % 60
         tenths = int((self.sim.elapsed % 1) * 10)
@@ -420,29 +401,23 @@ class AegisApp:
             "topright",
         )
 
-        # Header rule and accent segments
+        # Header rule
         pygame.draw.line(self.screen, BORDER, (28, 80), (1212, 80), 1)
-        pygame.draw.line(self.screen, CYAN, (28, 80), (118, 80), 1)
-        pygame.draw.line(self.screen, COBALT, (118, 80), (156, 80), 1)
-        pygame.draw.line(self.screen, BORDER_HI, (1120, 80), (1212, 80), 1)
+        pygame.draw.line(self.screen, CYAN, (28, 80), (92, 80), 1)
 
     # ------------------------------------------------------------------
-    # Tactical map
+    # Airspace map
     # ------------------------------------------------------------------
     def _draw_weather(self, surface: pygame.Surface) -> None:
         fx = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
         for (x, y), multiplier in self.sim.weather.items():
             rect = pygame.Rect(x * CELL, y * CELL, CELL, CELL)
             intensity = min(1.0, max(0.0, (multiplier - 1.0) / 3.2))
-            pygame.draw.rect(fx, (*COBALT, 18 + int(17 * intensity)), rect)
-            hatch = (*COBALT, 62 + int(44 * intensity))
+            pygame.draw.rect(fx, (*COBALT, 14 + int(12 * intensity)), rect)
+            hatch = (*COBALT, 38 + int(26 * intensity))
             if (x * 3 + y * 5) % 4 != 0:
                 pygame.draw.line(
                     fx, hatch, (rect.left + 3, rect.bottom - 3), (rect.right - 3, rect.top + 3), 1
-                )
-            if (x + y * 2) % 7 == 0:
-                pygame.draw.circle(
-                    fx, (147, 190, 255, 158), (rect.centerx, rect.centery), 1
                 )
         surface.blit(fx, (0, 0))
 
@@ -450,12 +425,9 @@ class AegisApp:
         fx = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
         for x, y in self.sim.static_no_fly:
             rect = pygame.Rect(x * CELL, y * CELL, CELL, CELL)
-            pygame.draw.rect(fx, (*RED, 30), rect)
+            pygame.draw.rect(fx, (*RED, 24), rect)
             pygame.draw.line(
-                fx, (*RED, 82), (rect.left + 4, rect.bottom - 4), (rect.right - 4, rect.top + 4), 1
-            )
-            pygame.draw.line(
-                fx, (*RED, 48), (rect.left + 4, rect.top + 4), (rect.right - 4, rect.bottom - 4), 1
+                fx, (*RED, 58), (rect.left + 4, rect.bottom - 4), (rect.right - 4, rect.top + 4), 1
             )
         surface.blit(fx, (0, 0))
 
@@ -472,65 +444,35 @@ class AegisApp:
         for y in range(0, self.sim.height, 5):
             pygame.draw.line(surface, BORDER_HI, (0, y * CELL), (4, y * CELL), 1)
 
-    def _draw_radar_fx(self, surface: pygame.Surface) -> None:
+    def _draw_range_rings(self, surface: pygame.Surface) -> None:
+        """Static range rings around the home station; no rotating sweep."""
+
         fx = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
         center = ((self.sim.start[0] + 0.5) * CELL, (self.sim.start[1] + 0.5) * CELL)
-        for radius in (110, 220, 330, 440, 550, 660, 800):
-            alpha = 23 if radius <= 550 else 12
-            pygame.draw.circle(fx, (*CYAN, alpha), center, radius, 1)
-        # Bearing spokes around the home station.
-        for bearing in range(0, 360, 45):
+        for radius in (120, 240, 360, 480, 600):
+            pygame.draw.circle(fx, (*CYAN, 12), center, radius, 1)
+        # Small cardinal ticks on the outermost visible ring.
+        for bearing in (0, 90, 180, 270):
             radians = math.radians(bearing)
-            end = (
-                center[0] + math.cos(radians) * 840,
-                center[1] + math.sin(radians) * 840,
-            )
-            pygame.draw.line(fx, (*COBALT, 16), center, end, 1)
-
-        elapsed = time.monotonic() - self.started_at
-        angle = (elapsed * 0.72) % (math.tau)
-        sweep_width = 0.56
-        for index in range(7):
-            trail_angle = angle - sweep_width + (sweep_width / 7) * index
-            next_angle = trail_angle + sweep_width / 7 + 0.008
-            points = [
-                center,
-                (center[0] + math.cos(trail_angle) * 840, center[1] + math.sin(trail_angle) * 840),
-                (center[0] + math.cos(next_angle) * 840, center[1] + math.sin(next_angle) * 840),
-            ]
-            pygame.draw.polygon(fx, (*CYAN, 5 + index * 3), points)
-        leading = (
-            center[0] + math.cos(angle) * 840,
-            center[1] + math.sin(angle) * 840,
-        )
-        pygame.draw.line(fx, (*CYAN, 62), center, leading, 1)
-        pygame.draw.circle(fx, (*CYAN, 125), center, 3, 1)
+            start = (center[0] + math.cos(radians) * 596, center[1] + math.sin(radians) * 596)
+            end = (center[0] + math.cos(radians) * 606, center[1] + math.sin(radians) * 606)
+            pygame.draw.line(fx, (*TEXT_MUTED, 40), start, end, 1)
         surface.blit(fx, (0, 0))
 
     def _draw_trail(self, surface: pygame.Surface) -> None:
         if len(self.sim.trail) < 2:
             return
         points = [self._w2m(point) for point in self.sim.trail]
-        glow = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
-        pygame.draw.lines(glow, (*CYAN, 30), False, points, 6)
-        surface.blit(glow, (0, 0))
-        for index in range(len(points) - 1):
-            amount = index / max(1, len(points) - 2)
-            color = lerp_color(CYAN_DIM, CYAN, amount)
-            pygame.draw.line(surface, color, points[index], points[index + 1], 2)
-        for index in range(0, len(points), 28):
+        pygame.draw.lines(surface, CYAN, False, points, 2)
+        for index in range(0, len(points), 32):
             pygame.draw.circle(surface, CYAN, points[index], 1)
 
     def _draw_route(self, surface: pygame.Surface) -> None:
         points = [self._w2m(point) for point in self.sim.remaining_route_points]
         if len(points) < 2:
             return
-        glow = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
-        pygame.draw.lines(glow, (*GREEN, 35), False, points, 9)
-        pygame.draw.lines(glow, (*GREEN, 92), False, points, 3)
-        surface.blit(glow, (0, 0))
         pygame.draw.lines(surface, GREEN, False, points, 2)
-        # Small waypoints communicate the weighted A* lattice path.
+        # Small waypoints communicate the weighted planner lattice path.
         for index, point in enumerate(points[1:]):
             if index % 2 == 0:
                 x, y = int(point[0]), int(point[1])
@@ -550,13 +492,11 @@ class AegisApp:
 
     def _draw_threat_zones(self, surface: pygame.Surface) -> None:
         fx = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
-        elapsed = time.monotonic() - self.started_at
-        for index, threat in enumerate(self.sim.threats):
+        for threat in self.sim.threats:
             center = self._w2m(threat.position)
             radius = threat.radius * CELL
             safe_radius = (threat.radius + self.sim.config.threat_clearance) * CELL
-            pygame.draw.circle(fx, (*RED, 27), center, radius)
-            pygame.draw.circle(fx, (*RED, 12), center, radius * 0.68)
+            pygame.draw.circle(fx, (*RED, 22), center, radius)
             # Dashed outer safety envelope, drawn as small arc segments.
             for segment in range(0, 360, 12):
                 rect = pygame.Rect(
@@ -567,69 +507,35 @@ class AegisApp:
                 )
                 pygame.draw.arc(
                     fx,
-                    (*RED, 92),
+                    (*RED, 72),
                     rect,
                     math.radians(segment),
                     math.radians(segment + 7),
                     1,
                 )
-            # Rotating internal search line.
-            scan_angle = elapsed * (0.75 + index * 0.12) + index * 1.9
-            end = (
-                center[0] + math.cos(scan_angle) * radius * 0.92,
-                center[1] + math.sin(scan_angle) * radius * 0.92,
-            )
-            pygame.draw.line(fx, (*RED, 82), center, end, 1)
-            pygame.draw.circle(fx, (*RED, 175), center, 2)
         surface.blit(fx, (0, 0))
 
         for threat in self.sim.threats:
             center = self._w2m(threat.position)
             radius = threat.radius * CELL
-            pygame.draw.circle(surface, RED_DIM, center, radius, 1)
-            pygame.draw.circle(surface, RED, center, radius * 0.64, 1)
-            for angle in (0, 90, 180, 270):
-                radians = math.radians(angle)
-                start = (
-                    center[0] + math.cos(radians) * (radius - 4),
-                    center[1] + math.sin(radians) * (radius - 4),
-                )
-                finish = (
-                    center[0] + math.cos(radians) * (radius + 3),
-                    center[1] + math.sin(radians) * (radius + 3),
-                )
-                pygame.draw.line(surface, RED, start, finish, 1)
+            pygame.draw.circle(surface, RED, center, radius, 1)
+            pygame.draw.line(surface, RED, (center[0] - 4, center[1]), (center[0] + 4, center[1]), 1)
+            pygame.draw.line(surface, RED, (center[0], center[1] - 4), (center[0], center[1] + 4), 1)
 
     def _draw_threat_labels(self, surface: pygame.Surface) -> None:
-        elapsed = time.monotonic() - self.started_at
-        for index, threat in enumerate(self.sim.threats):
+        for threat in self.sim.threats:
             center = self._w2m(threat.position)
             radius = threat.radius * CELL
-            progress = (elapsed * 0.64 + index * 0.31) % 1.0
-            pulse_radius = radius + progress * 25
-            pulse = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
-            pygame.draw.circle(
-                pulse,
-                (*RED, int(62 * (1.0 - progress))),
-                center,
-                pulse_radius,
-                1,
-            )
-            surface.blit(pulse, (0, 0))
 
             label = threat.label
             sub = f"R {threat.radius:.1f}"
-            width = (
-                self.f_tiny.size(label)[0]
-                + self.f_tiny.size(sub)[0]
-                + 24
-            )
+            width = self.f_tiny.size(label)[0] + self.f_tiny.size(sub)[0] + 24
             x = int(max(5, min(MAP_W - width - 5, center[0] - width / 2)))
             above = center[1] - radius - 22
             y = int(above if above > 6 else center[1] + radius + 6)
             box = pygame.Rect(x, max(4, min(MAP_H - 20, y)), width, 17)
-            pygame.draw.rect(surface, PANEL, box, border_radius=3)
-            pygame.draw.rect(surface, RED_DIM, box, 1, border_radius=3)
+            pygame.draw.rect(surface, PANEL, box, border_radius=2)
+            pygame.draw.rect(surface, RED_DIM, box, 1, border_radius=2)
             draw_text(surface, self.f_tiny, label, RED, (box.x + 5, box.y + 4))
             draw_text(
                 surface,
@@ -642,14 +548,13 @@ class AegisApp:
 
     def _draw_start(self, surface: pygame.Surface) -> None:
         center = self._w2m((self.sim.start[0] + 0.5, self.sim.start[1] + 0.5))
-        pygame.draw.circle(surface, BG, center, 8)
-        pygame.draw.circle(surface, CYAN_DIM, center, 8, 1)
-        pygame.draw.circle(surface, CYAN, center, 4, 1)
+        pygame.draw.circle(surface, CYAN, center, 7, 1)
+        pygame.draw.circle(surface, CYAN, center, 1)
         for start, end in (
-            ((center[0] - 10, center[1]), (center[0] - 5, center[1])),
-            ((center[0] + 5, center[1]), (center[0] + 10, center[1])),
-            ((center[0], center[1] - 10), (center[0], center[1] - 5)),
-            ((center[0], center[1] + 5), (center[0], center[1] + 10)),
+            ((center[0] - 10, center[1]), (center[0] - 4, center[1])),
+            ((center[0] + 4, center[1]), (center[0] + 10, center[1])),
+            ((center[0], center[1] - 10), (center[0], center[1] - 4)),
+            ((center[0], center[1] + 4), (center[0], center[1] + 10)),
         ):
             pygame.draw.line(surface, CYAN_DIM, start, end, 1)
         draw_text(surface, self.f_tiny, "HOME", TEXT_MUTED, (center[0], center[1] + 13), "midtop")
@@ -658,26 +563,18 @@ class AegisApp:
         center = self._w2m((self.sim.target[0] + 0.5, self.sim.target[1] + 0.5))
         status = self.sim.drone.status
         color = RED if status in (MissionStatus.UNREACHABLE, MissionStatus.DEPLETED) else GREEN
-        pulse = 0.5 + 0.5 * math.sin((time.monotonic() - self.started_at) * 3.2)
-        fx = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
-        pygame.draw.circle(fx, (*color, int(52 * (1.0 - pulse) + 12)), center, 13 + pulse * 8, 1)
-        pygame.draw.circle(fx, (*color, 28), center, 14)
-        surface.blit(fx, (0, 0))
-
-        size = 8
-        diamond = [
-            (center[0], center[1] - size),
-            (center[0] + size, center[1]),
-            (center[0], center[1] + size),
-            (center[0] - size, center[1]),
-        ]
-        pygame.draw.polygon(surface, BG, diamond)
-        pygame.draw.polygon(surface, color, diamond, 1)
-        pygame.draw.circle(surface, color, center, 2)
-        pygame.draw.line(surface, color, (center[0] - 14, center[1]), (center[0] - 9, center[1]), 1)
-        pygame.draw.line(surface, color, (center[0] + 9, center[1]), (center[0] + 14, center[1]), 1)
-        pygame.draw.line(surface, color, (center[0], center[1] - 14), (center[0], center[1] - 9), 1)
-        pygame.draw.line(surface, color, (center[0], center[1] + 9), (center[0], center[1] + 14), 1)
+        half, arm = 7, 4
+        x, y = int(center[0]), int(center[1])
+        # Corner brackets, the standard objective designation symbol.
+        for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+            corner_x, corner_y = x + sx * half, y + sy * half
+            pygame.draw.line(surface, color, (corner_x, corner_y), (corner_x - sx * arm, corner_y), 1)
+            pygame.draw.line(surface, color, (corner_x, corner_y), (corner_x, corner_y - sy * arm), 1)
+        pygame.draw.line(surface, color, (x - 12, y), (x - 8, y), 1)
+        pygame.draw.line(surface, color, (x + 8, y), (x + 12, y), 1)
+        pygame.draw.line(surface, color, (x, y - 12), (x, y - 8), 1)
+        pygame.draw.line(surface, color, (x, y + 8), (x, y + 12), 1)
+        pygame.draw.circle(surface, color, center, 1)
 
         label = f"TGT-{self.sim.target[0]:02d}/{self.sim.target[1]:02d}"
         label_width = self.f_tiny.size(label)[0] + 10
@@ -688,8 +585,8 @@ class AegisApp:
             label_width,
             16,
         )
-        pygame.draw.rect(surface, PANEL, box, border_radius=3)
-        pygame.draw.rect(surface, GREEN_DIM if color == GREEN else RED_DIM, box, 1, border_radius=3)
+        pygame.draw.rect(surface, PANEL, box, border_radius=2)
+        pygame.draw.rect(surface, GREEN_DIM if color == GREEN else RED_DIM, box, 1, border_radius=2)
         draw_text(
             surface,
             self.f_tiny,
@@ -701,43 +598,31 @@ class AegisApp:
 
     def _draw_drone(self, surface: pygame.Surface) -> None:
         center = self._w2m(self.sim.position)
-        elapsed = time.monotonic() - self.started_at
         heading = math.radians(self.sim.drone.heading_deg)
         forward = (math.sin(heading), -math.cos(heading))
         right = (math.cos(heading), math.sin(heading))
 
-        fx = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
-        pulse = (elapsed * 1.2) % 1.0
-        pygame.draw.circle(fx, (*CYAN, int(48 * (1.0 - pulse))), center, 10 + pulse * 15, 1)
-        pygame.draw.circle(fx, (*CYAN, 24), center, 14)
-        surface.blit(fx, (0, 0))
-
-        # Velocity vector
-        tail = center
+        # Heading leader
+        tail = (
+            center[0] + forward[0] * 9,
+            center[1] + forward[1] * 9,
+        )
         head = (
             center[0] + forward[0] * 30,
             center[1] + forward[1] * 30,
         )
         dashed_line(surface, CYAN_DIM, tail, head, 1, 4, 4)
 
-        # Rotor arms
-        for fore, side in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
-            end = (
-                center[0] + right[0] * side * 7 + forward[0] * fore * 3.5,
-                center[1] + right[1] * side * 7 + forward[1] * fore * 3.5,
-            )
-            pygame.draw.line(surface, CYAN_DIM, center, end, 1)
-            pygame.draw.circle(surface, BG, end, 3)
-            pygame.draw.circle(surface, CYAN, end, 3, 1)
-
-        tip = (center[0] + forward[0] * 11, center[1] + forward[1] * 11)
+        # Aircraft symbol
+        pygame.draw.circle(surface, CYAN, center, 7, 1)
+        tip = (center[0] + forward[0] * 9, center[1] + forward[1] * 9)
         left = (
-            center[0] - forward[0] * 6 + right[0] * 5,
-            center[1] - forward[1] * 6 + right[1] * 5,
+            center[0] - forward[0] * 5 + right[0] * 4,
+            center[1] - forward[1] * 5 + right[1] * 4,
         )
         right_wing = (
-            center[0] - forward[0] * 6 - right[0] * 5,
-            center[1] - forward[1] * 6 - right[1] * 5,
+            center[0] - forward[0] * 5 - right[0] * 4,
+            center[1] - forward[1] * 5 - right[1] * 4,
         )
         pygame.draw.polygon(surface, CYAN_DIM, (tip, left, right_wing))
         pygame.draw.polygon(surface, CYAN, (tip, left, right_wing), 1)
@@ -746,8 +631,8 @@ class AegisApp:
         label_x = int(max(4, min(MAP_W - 58, center[0] + 13)))
         label_y = int(max(4, center[1] - 23))
         box = pygame.Rect(label_x, label_y, 54, 16)
-        pygame.draw.rect(surface, PANEL, box, border_radius=3)
-        pygame.draw.rect(surface, CYAN_DIM, box, 1, border_radius=3)
+        pygame.draw.rect(surface, PANEL, box, border_radius=2)
+        pygame.draw.rect(surface, CYAN_DIM, box, 1, border_radius=2)
         draw_text(surface, self.f_tiny, "DRN-01", CYAN, (box.x + 5, box.y + 3))
 
     def _draw_hover(self, surface: pygame.Surface) -> None:
@@ -757,16 +642,16 @@ class AegisApp:
         cell = self.hover_cell
         if cell == self.sim.target:
             color = CYAN
-            action = "ACTIVE TARGET"
+            action = "OBJECTIVE POSITION"
         elif cell == self.sim.start:
             color = CYAN
-            action = "HOME PAD"
+            action = "HOME STATION"
         elif cell in self.sim.static_no_fly:
             color = COBALT
-            action = "LMB REMOVE NFZ"
+            action = "LMB: REMOVE NO-FLY ZONE"
         else:
             color = TEXT_MUTED
-            action = "LMB NFZ  /  RMB TARGET"
+            action = "LMB: NO-FLY ZONE  ·  RMB: OBJECTIVE"
         rect = pygame.Rect(x * CELL, y * CELL, CELL, CELL)
         pygame.draw.rect(surface, (*color[:3],), rect, 1)
         pygame.draw.rect(surface, PANEL, (rect.x + 1, rect.y + 1, CELL - 2, CELL - 2), 1)
@@ -778,43 +663,43 @@ class AegisApp:
         text = f"GRID {x:02d}/{y:02d}  ·  {action}"
         width = self.f_tiny.size(text)[0] + 18
         box = pygame.Rect(12, MAP_H - 29, width, 19)
-        pygame.draw.rect(surface, BG, box, border_radius=4)
-        pygame.draw.rect(surface, BORDER, box, 1, border_radius=4)
+        pygame.draw.rect(surface, BG, box, border_radius=2)
+        pygame.draw.rect(surface, BORDER, box, 1, border_radius=2)
         draw_text(surface, self.f_tiny, text, color, (box.x + 8, box.y + 4))
 
     def _draw_map_chrome(self, surface: pygame.Surface) -> None:
         # Sector tag
-        tag = pygame.Rect(12, 12, 246, 25)
-        pygame.draw.rect(surface, PANEL, tag, border_radius=4)
-        pygame.draw.rect(surface, BORDER, tag, 1, border_radius=4)
-        pygame.draw.circle(surface, CYAN, (22, 24), 2)
-        draw_text(surface, self.f_tiny, "SECTOR 07  //  LIVE AIRSPACE", TEXT_MUTED, (31, 20))
+        tag = pygame.Rect(12, 12, 246, 24)
+        pygame.draw.rect(surface, PANEL, tag, border_radius=2)
+        pygame.draw.rect(surface, BORDER, tag, 1, border_radius=2)
+        pygame.draw.rect(surface, CYAN, (21, 21, 6, 6))
+        draw_text(surface, self.f_tiny, "AIRSPACE SECTOR 07", TEXT_MUTED, (33, 19))
         draw_text(
             surface,
             self.f_tiny,
-            "40 × 30",
+            "40 × 30 CELLS",
             TEXT_DIM,
             (tag.right - 8, tag.y + 8),
             "topright",
         )
 
-        # Compact sensor legend
+        # Map legend
         legend_items = (
-            ("■", RED, "NFZ"),
-            ("▨", COBALT, "WX"),
-            ("◉", RED, "THREAT"),
-            ("—", GREEN, "ROUTE"),
+            (RED, "NO-FLY"),
+            (COBALT, "WEATHER"),
+            (RED, "THREAT"),
+            (GREEN, "ROUTE"),
         )
         start_x = MAP_W - 258
-        legend = pygame.Rect(start_x, 12, 246, 25)
-        pygame.draw.rect(surface, PANEL, legend, border_radius=4)
-        pygame.draw.rect(surface, BORDER, legend, 1, border_radius=4)
+        legend = pygame.Rect(start_x, 12, 246, 24)
+        pygame.draw.rect(surface, PANEL, legend, border_radius=2)
+        pygame.draw.rect(surface, BORDER, legend, 1, border_radius=2)
         cursor = start_x + 9
-        for glyph, color, label in legend_items:
-            draw_text(surface, self.f_tiny, glyph, color, (cursor, 18))
-            cursor += self.f_tiny.size(glyph)[0] + 3
-            draw_text(surface, self.f_tiny, label, TEXT_MUTED, (cursor, 20))
-            cursor += self.f_tiny.size(label)[0] + 13
+        for color, label in legend_items:
+            pygame.draw.rect(surface, color, (cursor, 20, 6, 6))
+            cursor += 11
+            draw_text(surface, self.f_tiny, label, TEXT_MUTED, (cursor, 18))
+            cursor += self.f_tiny.size(label)[0] + 14
 
     def _draw_state_alerts(self, surface: pygame.Surface) -> None:
         status = self.sim.drone.status
@@ -822,45 +707,44 @@ class AegisApp:
             shade = pygame.Surface((MAP_W, MAP_H), pygame.SRCALPHA)
             shade.fill((3, 6, 10, 160))
             surface.blit(shade, (0, 0))
-            panel = pygame.Rect(MAP_W // 2 - 172, MAP_H // 2 - 48, 344, 96)
-            pygame.draw.rect(surface, PANEL, panel, border_radius=8)
-            pygame.draw.rect(surface, BORDER_HI, panel, 1, border_radius=8)
-            pygame.draw.rect(surface, CYAN, (panel.x + 22, panel.y + 28, 5, 40), 2)
-            pygame.draw.rect(surface, CYAN, (panel.x + 32, panel.y + 28, 5, 40), 2)
+            panel = pygame.Rect(MAP_W // 2 - 190, MAP_H // 2 - 42, 380, 84)
+            pygame.draw.rect(surface, PANEL, panel, border_radius=3)
+            pygame.draw.rect(surface, BORDER_HI, panel, 1, border_radius=3)
+            pygame.draw.rect(surface, CYAN, (panel.x, panel.y, 2, panel.height))
             draw_text(
                 surface,
                 self.f_title,
-                "MISSION PAUSED",
+                "SIMULATION PAUSED",
                 WHITE,
-                (panel.x + 58, panel.y + 24),
+                (panel.x + 22, panel.y + 20),
             )
             draw_text(
                 surface,
                 self.f_tiny,
-                "SIMULATION CLOCK FROZEN  ·  SPACE TO RESUME",
+                "MISSION ELAPSED HOLDING  ·  PRESS SPACE TO RESUME",
                 TEXT_MUTED,
-                (panel.x + 58, panel.y + 51),
+                (panel.x + 22, panel.y + 47),
             )
             return
 
         if status in (MissionStatus.HOLDING, MissionStatus.UNREACHABLE, MissionStatus.DEPLETED):
             if status == MissionStatus.HOLDING:
-                color, message = COBALT, "THREAT MASK  //  HOLDING FOR SAFE CORRIDOR"
+                color, message = COBALT, "THREAT CORRIDOR ACTIVE  //  AUTONOMY HOLD"
             elif status == MissionStatus.DEPLETED:
-                color, message = RED, "BATTERY DEPLETED  //  MISSION OFFLINE"
+                color, message = RED, "BATTERY DEPLETED  //  MISSION UNAVAILABLE"
             else:
-                color, message = RED, "NO SAFE ROUTE  //  ADJUST AIRSPACE OR TARGET"
+                color, message = RED, "NO ROUTE AVAILABLE  //  ADJUST AIRSPACE OR OBJECTIVE"
             width = self.f_small.size(message)[0] + 28
             box = pygame.Rect(MAP_W // 2 - width // 2, 46, width, 24)
-            pygame.draw.rect(surface, PANEL, box, border_radius=4)
-            pygame.draw.rect(surface, color, box, 1, border_radius=4)
+            pygame.draw.rect(surface, PANEL, box, border_radius=2)
+            pygame.draw.rect(surface, color, box, 1, border_radius=2)
             draw_text(surface, self.f_small, message, color, (box.centerx, box.y + 6), "midtop")
         elif status == MissionStatus.COMPLETE:
-            message = "TARGET ACQUIRED  //  MISSION COMPLETE"
+            message = "OBJECTIVE REACHED  //  MISSION COMPLETE"
             width = self.f_small.size(message)[0] + 28
             box = pygame.Rect(MAP_W // 2 - width // 2, 46, width, 24)
-            pygame.draw.rect(surface, PANEL, box, border_radius=4)
-            pygame.draw.rect(surface, GREEN_DIM, box, 1, border_radius=4)
+            pygame.draw.rect(surface, PANEL, box, border_radius=2)
+            pygame.draw.rect(surface, GREEN_DIM, box, 1, border_radius=2)
             draw_text(surface, self.f_small, message, GREEN, (box.centerx, box.y + 6), "midtop")
 
     def _draw_map(self) -> None:
@@ -869,7 +753,7 @@ class AegisApp:
         self._draw_weather(surface)
         self._draw_no_fly(surface)
         self._draw_grid(surface)
-        self._draw_radar_fx(surface)
+        self._draw_range_rings(surface)
         self._draw_threat_zones(surface)
         self._draw_trail(surface)
         self._draw_route(surface)
@@ -883,45 +767,42 @@ class AegisApp:
 
         surface.blit(self.map_mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
         self.screen.blit(surface, MAP_RECT.topleft)
-        pygame.draw.rect(self.screen, BORDER_HI, MAP_RECT.inflate(4, 4), 1, border_radius=14)
-        pygame.draw.rect(self.screen, BORDER, MAP_RECT, 1, border_radius=12)
+        pygame.draw.rect(self.screen, BORDER, MAP_RECT, 1, border_radius=4)
 
     def _draw_sidebar(self) -> None:
         x, y, w, h = SIDEBAR_RECT
-        draw_panel(self.screen, SIDEBAR_RECT, PANEL, BORDER, 12)
+        draw_panel(self.screen, SIDEBAR_RECT, PANEL, BORDER, 4)
         pygame.draw.line(self.screen, CYAN, (x + 1, y + 1), (x + 49, y + 1), 1)
-        pygame.draw.line(self.screen, BORDER_HI, (x + 50, y + 1), (x + 118, y + 1), 1)
 
         inner = x + 20
         right = x + w - 20
         status = self.sim.drone.status
         status_color = STATUS_COLORS.get(status, TEXT_MUTED)
 
-        draw_text(self.screen, self.f_tiny, "MISSION CONTROL  //  ALPHA-07", TEXT_MUTED, (inner, 110))
-        draw_text(self.screen, self.f_tiny, "AEGIS / 01", TEXT_DIM, (right, 110), "topright")
+        draw_text(self.screen, self.f_tiny, "MISSION STATUS", TEXT_MUTED, (inner, 110))
+        draw_text(self.screen, self.f_tiny, "SECTOR 07", TEXT_DIM, (right, 110), "topright")
         pygame.draw.rect(self.screen, status_color, (inner, 130, 3, 22))
         draw_text(self.screen, self.f_status, status.value, status_color, (inner + 12, 128))
         live_color = status_color if self.sim.is_active else TEXT_DIM
         if self.sim.is_active:
-            pulse = 0.40 + 0.60 * (0.5 + 0.5 * math.sin((time.monotonic() - self.started_at) * 4.0))
-            pygame.draw.circle(self.screen, lerp_color((0, 60, 72), live_color, pulse), (right - 50, 141), 3)
-            draw_text(self.screen, self.f_tiny, "LIVE", live_color, (right, 135), "topright")
+            pygame.draw.rect(self.screen, live_color, (right - 40, 138, 6, 6))
+            draw_text(self.screen, self.f_tiny, "ACTIVE", live_color, (right, 135), "topright")
         else:
-            draw_text(self.screen, self.f_tiny, "IDLE", TEXT_DIM, (right, 135), "topright")
+            draw_text(self.screen, self.f_tiny, "INACTIVE", TEXT_DIM, (right, 135), "topright")
         pygame.draw.line(self.screen, BORDER, (inner, 160), (right, 160), 1)
 
         draw_text(self.screen, self.f_section, "FLIGHT TELEMETRY", TEXT_MUTED, (inner, 169))
-        draw_text(self.screen, self.f_tiny, "AUTO / 60 HZ", TEXT_DIM, (right, 171), "topright")
+        draw_text(self.screen, self.f_tiny, "UPDATE 60 HZ", TEXT_DIM, (right, 171), "topright")
 
         # Position card
         position_card = pygame.Rect(inner, 186, w - 40, 56)
-        draw_panel(self.screen, position_card, PANEL_ALT, BORDER, 6)
-        draw_text(self.screen, self.f_tiny, "POSITION / WORLD", TEXT_MUTED, (position_card.x + 11, position_card.y + 9))
+        draw_panel(self.screen, position_card, PANEL_ALT, BORDER, 3)
+        draw_text(self.screen, self.f_tiny, "WORLD POSITION", TEXT_MUTED, (position_card.x + 11, position_card.y + 9))
         draw_text(
             self.screen,
             self.f_tiny,
             f"CELL {self.sim.cell_at_drone()[0]:02d}/{self.sim.cell_at_drone()[1]:02d}"
-            f"  ·  TGT {self.sim.target[0]:02d}/{self.sim.target[1]:02d}",
+            f"  ·  OBJ {self.sim.target[0]:02d}/{self.sim.target[1]:02d}",
             TEXT_DIM,
             (position_card.right - 10, position_card.y + 9),
             "topright",
@@ -939,7 +820,7 @@ class AegisApp:
         heading_card = pygame.Rect(inner, 250, half_w, 62)
         speed_card = pygame.Rect(inner + half_w + 10, 250, half_w, 62)
         for card, label in ((heading_card, "HEADING"), (speed_card, "GROUND SPEED")):
-            draw_panel(self.screen, card, PANEL_ALT, BORDER, 6)
+            draw_panel(self.screen, card, PANEL_ALT, BORDER, 3)
             draw_text(self.screen, self.f_tiny, label, TEXT_MUTED, (card.x + 10, card.y + 8))
         draw_text(
             self.screen,
@@ -982,10 +863,10 @@ class AegisApp:
 
         # Battery card
         battery_card = pygame.Rect(inner, 320, w - 40, 54)
-        draw_panel(self.screen, battery_card, PANEL_ALT, BORDER, 6)
+        draw_panel(self.screen, battery_card, PANEL_ALT, BORDER, 3)
         battery = max(0.0, min(100.0, self.sim.drone.battery))
         battery_color = CYAN if battery > 50 else COBALT if battery > 20 else RED
-        draw_text(self.screen, self.f_tiny, "POWER CELL / BATTERY", TEXT_MUTED, (battery_card.x + 10, battery_card.y + 8))
+        draw_text(self.screen, self.f_tiny, "BATTERY STATE", TEXT_MUTED, (battery_card.x + 10, battery_card.y + 8))
         draw_text(
             self.screen,
             self.f_body_bold,
@@ -1000,7 +881,7 @@ class AegisApp:
             battery / 100.0,
             battery_color,
         )
-        draw_text(self.screen, self.f_tiny, "LI-ION  ·  6S", TEXT_DIM, (battery_card.x + 10, battery_card.y + 40))
+        draw_text(self.screen, self.f_tiny, "6S LI-ION", TEXT_DIM, (battery_card.x + 10, battery_card.y + 40))
         draw_text(
             self.screen,
             self.f_tiny,
@@ -1012,11 +893,11 @@ class AegisApp:
 
         # Compact mission stats
         stats_card = pygame.Rect(inner, 382, w - 40, 46)
-        draw_panel(self.screen, stats_card, PANEL, BORDER, 6)
+        draw_panel(self.screen, stats_card, PANEL, BORDER, 3)
         third = stats_card.width // 3
         stats = (
             ("REPLANS", f"{self.sim.drone.replan_count:02d}", COBALT if self.sim.drone.replan_count else TEXT),
-            ("ROUTE WP", f"{len(self.sim.path):02d}", TEXT),
+            ("ROUTE WPT", f"{len(self.sim.path):02d}", TEXT),
             ("ELAPSED", f"{int(self.sim.elapsed) // 60:02d}:{int(self.sim.elapsed) % 60:02d}", TEXT),
         )
         for index, (label, value, color) in enumerate(stats):
@@ -1029,20 +910,18 @@ class AegisApp:
         pygame.draw.line(self.screen, BORDER, (inner, 440), (right, 440), 1)
 
         # Threat tracks
-        draw_text(self.screen, self.f_section, "ACTIVE THREAT VECTORS", TEXT_MUTED, (inner, 449))
+        draw_text(self.screen, self.f_section, "TRACKED THREATS", TEXT_MUTED, (inner, 449))
         draw_text(
             self.screen,
             self.f_tiny,
-            f"{len(self.sim.threats):02d} TRACKS",
+            f"{len(self.sim.threats):02d} ACTIVE",
             RED,
             (right, 451),
             "topright",
         )
         for index, threat in enumerate(self.sim.threats[:3]):
             row_y = 468 + index * 23
-            pulse = 0.35 + 0.65 * (0.5 + 0.5 * math.sin((time.monotonic() - self.started_at) * 2.8 + index))
-            pygame.draw.circle(self.screen, (60, 15, 28), (inner + 4, row_y + 6), 5)
-            pygame.draw.circle(self.screen, lerp_color(RED_DIM, RED, pulse), (inner + 4, row_y + 6), 2)
+            pygame.draw.rect(self.screen, RED, (inner + 1, row_y + 4, 6, 6))
             draw_text(self.screen, self.f_tiny, threat.label, (255, 122, 143), (inner + 14, row_y))
             draw_text(self.screen, self.f_tiny, f"R {threat.radius:.1f}", TEXT_DIM, (inner + 66, row_y))
             draw_text(
@@ -1057,8 +936,8 @@ class AegisApp:
         pygame.draw.line(self.screen, BORDER, (inner, 538), (right, 538), 1)
 
         # Event feed
-        draw_text(self.screen, self.f_section, "EVENT STREAM", TEXT_MUTED, (inner, 547))
-        draw_text(self.screen, self.f_tiny, "MISSION LOG", TEXT_DIM, (right, 549), "topright")
+        draw_text(self.screen, self.f_section, "EVENT LOG", TEXT_MUTED, (inner, 547))
+        draw_text(self.screen, self.f_tiny, "MISSION RECORD", TEXT_DIM, (right, 549), "topright")
         recent = self.sim.events[-4:]
         for index, event in enumerate(recent):
             row_y = 570 + index * 18
@@ -1080,50 +959,42 @@ class AegisApp:
             )
 
         pygame.draw.line(self.screen, BORDER, (inner, 649), (right, 649), 1)
-        search = self.sim.last_search
-        draw_text(self.screen, self.f_tiny, "SEARCH BENCHMARK", TEXT_DIM, (inner, 659))
-        draw_text(self.screen, self.f_tiny, "M / SWITCH", TEXT_DIM, (right, 659), "topright")
+        draw_text(self.screen, self.f_tiny, "SEARCH BENCHMARK", TEXT_DIM, (inner, 656))
+        draw_text(self.screen, self.f_tiny, "NODES / MS", TEXT_DIM, (right, 656), "topright")
 
         astar = self.sim.benchmark_by_algorithm.get(SearchAlgorithm.ASTAR)
         dijkstra = self.sim.benchmark_by_algorithm.get(SearchAlgorithm.DIJKSTRA)
-        active_label = (
-            "A*  ·  EUCLIDEAN H"
-            if self.sim.algorithm is SearchAlgorithm.ASTAR
-            else "DIJKSTRA  ·  ZERO H"
+        rows = (
+            (SearchAlgorithm.ASTAR, "A* / EUCLIDEAN H", astar, 670),
+            (SearchAlgorithm.DIJKSTRA, "DIJKSTRA / ZERO H", dijkstra, 684),
         )
-        draw_text(self.screen, self.f_body_bold, active_label, CYAN, (inner, 671))
-        if search is not None:
+        for algorithm, label, benchmark, row_y in rows:
+            active = self.sim.algorithm is algorithm
+            color = CYAN if active else TEXT_MUTED
+            if active:
+                pygame.draw.rect(self.screen, CYAN, (inner - 8, row_y + 1, 2, 10))
+            draw_text(self.screen, self.f_tiny, label, color, (inner, row_y))
+            metrics = (
+                f"{benchmark.nodes_explored} NODES  ·  {benchmark.solve_time_ms:.2f} MS"
+                if benchmark is not None
+                else "—"
+            )
             draw_text(
                 self.screen,
                 self.f_tiny,
-                f"{search.nodes_explored} NODES  ·  {search.solve_time_ms:.2f} MS",
-                GREEN,
-                (right, 675),
+                metrics,
+                color if active else TEXT_DIM,
+                (right, row_y),
                 "topright",
             )
-        else:
-            draw_text(self.screen, self.f_tiny, "NO SEARCH YET", TEXT_DIM, (right, 675), "topright")
-
-        def bench_text(benchmark: SearchBenchmark | None) -> str:
-            if benchmark is None:
-                return "--"
-            return f"{benchmark.nodes_explored}N / {benchmark.solve_time_ms:.2f}ms"
-
-        draw_text(
-            self.screen,
-            self.f_tiny,
-            f"A* {bench_text(astar)}   ·   DIJKSTRA {bench_text(dijkstra)}",
-            TEXT_MUTED,
-            (inner, 688),
-        )
 
         # Export affordance
         key_rect = pygame.Rect(inner, 700, 21, 18)
-        pygame.draw.rect(self.screen, PANEL_HI, key_rect, border_radius=3)
-        pygame.draw.rect(self.screen, BORDER_HI, key_rect, 1, border_radius=3)
+        pygame.draw.rect(self.screen, PANEL_HI, key_rect, border_radius=2)
+        pygame.draw.rect(self.screen, BORDER_HI, key_rect, 1, border_radius=2)
         draw_text(self.screen, self.f_key, "L", WHITE, key_rect.center, "center")
         draw_text(self.screen, self.f_label, "EXPORT FLIGHT LOG", TEXT, (inner + 29, 701))
-        draw_text(self.screen, self.f_tiny, "CSV / TELEMETRY HISTORY", TEXT_DIM, (right, 704), "topright")
+        draw_text(self.screen, self.f_tiny, "CSV TELEMETRY", TEXT_DIM, (right, 704), "topright")
         filename = self.last_export.name if self.last_export else "flight_log.csv"
         draw_text(self.screen, self.f_tiny, filename, TEXT_DIM, (inner, 727))
         draw_text(
@@ -1137,19 +1008,19 @@ class AegisApp:
         draw_text(
             self.screen,
             self.f_tiny,
-            "SPACE PAUSE  ·  R RESET  ·  M ALGO  ·  ESC QUIT",
+            "SPACE: PAUSE  ·  R: RESET  ·  M: ALGORITHM  ·  ESC: QUIT",
             TEXT_DIM,
             (inner, 751),
         )
 
     def _draw_footer(self) -> None:
-        draw_panel(self.screen, FOOTER_RECT, PANEL, BORDER, 10)
+        draw_panel(self.screen, FOOTER_RECT, PANEL, BORDER, 4)
         x, y, w, h = FOOTER_RECT
-        draw_text(self.screen, self.f_section, "MISSION CONTROLS", TEXT_MUTED, (x + 16, y + 12))
+        draw_text(self.screen, self.f_section, "OPERATOR CONTROLS", TEXT_MUTED, (x + 16, y + 12))
         draw_text(
             self.screen,
             self.f_tiny,
-            "TACTICAL INPUT  //  MOUSE + KEYBOARD",
+            "MOUSE AND KEYBOARD INPUT",
             TEXT_DIM,
             (x + w - 16, y + 14),
             "topright",
@@ -1157,8 +1028,8 @@ class AegisApp:
         pygame.draw.line(self.screen, BORDER, (x + 16, y + 31), (x + w - 16, y + 31), 1)
 
         controls = (
-            ("LMB", "TOGGLE NFZ"),
-            ("RMB", "MOVE TARGET"),
+            ("LMB", "NO-FLY"),
+            ("RMB", "OBJECTIVE"),
             ("SPACE", "PAUSE"),
             ("R", "RESET"),
             ("L", "EXPORT"),
@@ -1169,17 +1040,17 @@ class AegisApp:
         for key, action in controls:
             key_width = self.f_key.size(key)[0] + 12
             key_rect = pygame.Rect(cursor, y + 44, key_width, 20)
-            pygame.draw.rect(self.screen, PANEL_HI, key_rect, border_radius=3)
-            pygame.draw.rect(self.screen, BORDER_HI, key_rect, 1, border_radius=3)
-            draw_text(self.screen, self.f_key, key, CYAN, key_rect.center, "center")
+            pygame.draw.rect(self.screen, PANEL_HI, key_rect, border_radius=2)
+            pygame.draw.rect(self.screen, BORDER_HI, key_rect, 1, border_radius=2)
+            draw_text(self.screen, self.f_key, key, TEXT, key_rect.center, "center")
             draw_text(self.screen, self.f_tiny, action, TEXT_MUTED, (key_rect.right + 7, y + 49))
             cursor = key_rect.right + 7 + self.f_tiny.size(action)[0] + 17
 
         draw_text(
             self.screen,
             self.f_tiny,
-            "PAUSED" if self.sim.paused else "INPUT ARMED",
-            COBALT if self.sim.paused else CYAN_DIM,
+            "SIMULATION PAUSED" if self.sim.paused else "CONSOLE READY",
+            COBALT if self.sim.paused else TEXT_MUTED,
             (x + w - 16, y + 49),
             "topright",
         )
@@ -1189,24 +1060,24 @@ class AegisApp:
         if not self.toast_message or remaining <= 0:
             return
         color = KIND_COLORS.get(self.toast_kind, TEXT_MUTED)
-        message = truncate(self.f_small, self.toast_message, MAP_W - 110)
-        width = self.f_small.size(message)[0] + 62
-        box = pygame.Rect(0, 0, width, 34)
+        message = truncate(self.f_small, self.toast_message, MAP_W - 120)
+        width = self.f_small.size(message)[0] + 58
+        box = pygame.Rect(0, 0, width, 30)
         box.centerx = MAP_RECT.centerx
-        box.bottom = MAP_RECT.bottom - 18
-        alpha = 230 if remaining > 0.5 else int(230 * remaining / 0.5)
+        box.bottom = MAP_RECT.bottom - 16
+        alpha = 245 if remaining > 0.5 else int(245 * remaining / 0.5)
         panel = pygame.Surface(box.size, pygame.SRCALPHA)
-        pygame.draw.rect(panel, (*PANEL, alpha), (0, 0, box.width, box.height), border_radius=6)
-        pygame.draw.rect(panel, (*color, alpha), (0, 0, box.width, box.height), 1, border_radius=6)
-        pygame.draw.rect(panel, (*color, alpha), (0, 0, 3, box.height), border_radius=2)
+        pygame.draw.rect(panel, (*PANEL, alpha), (0, 0, box.width, box.height), border_radius=2)
+        pygame.draw.rect(panel, (*BORDER, alpha), (0, 0, box.width, box.height), 1, border_radius=2)
+        pygame.draw.rect(panel, (*color, alpha), (0, 0, 2, box.height))
         self.screen.blit(panel, box.topleft)
-        pygame.draw.circle(self.screen, color, (box.x + 20, box.centery), 3)
+        pygame.draw.rect(self.screen, color, (box.x + 14, box.centery - 3, 6, 6))
         draw_text(
             self.screen,
             self.f_small,
             message,
             TEXT,
-            (box.x + 32, box.centery),
+            (box.x + 28, box.centery),
             "midleft",
         )
 
